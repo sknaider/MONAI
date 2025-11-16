@@ -1,10 +1,94 @@
-# Set update schedule for GitHub Actions
+# Enterprise Dependency Management Configuration
+# Automated dependency updates with security and compliance focus
 
 version: 2
-updates:
 
+updates:
+  # Python dependencies - Weekly security updates
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    open-pull-requests-limit: 10
+    reviewers:
+      - "KumoLiu"
+      - "ericspod"
+      - "Nic-Ma"
+    assignees:
+      - "KumoLiu"
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "python"
+      - "security"
+    # Group updates to reduce PR noise
+    groups:
+      pytorch-ecosystem:
+        patterns:
+          - "torch*"
+          - "torchvision"
+        update-types:
+          - "minor"
+          - "patch"
+      development-tools:
+        patterns:
+          - "black"
+          - "isort"
+          - "ruff"
+          - "mypy"
+          - "pytype"
+          - "pytest*"
+          - "flake8*"
+      medical-imaging:
+        patterns:
+          - "nibabel"
+          - "pydicom"
+          - "SimpleITK"
+          - "itk"
+      monitoring:
+        patterns:
+          - "mlflow"
+          - "tensorboard*"
+          - "clearml"
+    # Ignore major version updates for critical dependencies (manual review required)
+    ignore:
+      - dependency-name: "torch"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "numpy"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "pytorch-ignite"
+        update-types: ["version-update:semver-major"]
+
+  # GitHub Actions - More frequent updates for security
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      # Check for updates to GitHub Actions every week
-      interval: "monthly"
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    reviewers:
+      - "KumoLiu"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "github-actions"
+      - "ci-cd"
+
+  # Docker (if using Dockerfiles)
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "docker"
+    labels:
+      - "dependencies"
+      - "docker"
+      - "infrastructure"

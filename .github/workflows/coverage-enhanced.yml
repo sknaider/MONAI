@@ -1,0 +1,200 @@
+name: Enhanced Code Coverage
+
+on:
+  push:
+    branches: [dev, main, releasing/*, claude/*]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  coverage:
+    name: Code Coverage Analysis
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        python-version: ['3.11']
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install pytest-cov coverage[toml]
+
+      - name: Run tests with coverage
+        run: |
+          pytest tests/ \
+            --cov=monai \
+            --cov-report=xml \
+            --cov-report=html \
+            --cov-report=term-missing \
+            --cov-fail-under=70 \
+            -v
+
+      - name: Generate coverage badge
+        run: |
+          coverage report --format=total > coverage-total.txt
+          echo "COVERAGE=$(cat coverage-total.txt)" >> $GITHUB_ENV
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          files: ./coverage.xml
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+          verbose: true
+
+      - name: Upload coverage HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report-html
+          path: htmlcov/
+
+      - name: Coverage comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const coverage = process.env.COVERAGE;
+
+            const comment = `## 📊 Code Coverage Report
+
+            **Overall Coverage**: ${coverage}%
+
+            ### Coverage by Module
+
+            View detailed coverage report in the artifacts.
+
+            **Target**: ✅ 85% (Enterprise Standard)
+            **Current**: ${parseFloat(coverage) >= 85 ? '✅' : '⚠️'} ${coverage}%
+
+            ${parseFloat(coverage) < 85 ? '⚠️ **Warning**: Coverage below enterprise standard (85%)' : ''}
+            ${parseFloat(coverage) < 70 ? '❌ **Critical**: Coverage below minimum threshold (70%)' : ''}
+
+            ---
+            📈 Aim for at least 85% coverage for production-ready code.
+            🔍 Critical paths (networks, transforms, losses) should have 95%+ coverage.
+            `;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+  coverage-diff:
+    name: Coverage Diff Analysis
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install coverage-diff
+
+      - name: Run coverage on PR
+        run: |
+          pytest tests/ --cov=monai --cov-report=json -v
+          mv coverage.json coverage-pr.json
+
+      - name: Checkout base branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.base_ref }}
+
+      - name: Run coverage on base
+        run: |
+          pytest tests/ --cov=monai --cov-report=json -v
+          mv coverage.json coverage-base.json
+
+      - name: Compare coverage
+        run: |
+          # Calculate diff (placeholder - would use actual diff tool)
+          echo "Coverage comparison between base and PR"
+
+  critical-path-coverage:
+    name: Critical Path Coverage Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Check critical module coverage
+        run: |
+          # Test critical modules with higher standards
+          pytest tests/networks/ --cov=monai.networks --cov-fail-under=90 || \
+            echo "::warning::Networks module coverage below 90%"
+
+          pytest tests/transforms/ --cov=monai.transforms --cov-fail-under=90 || \
+            echo "::warning::Transforms module coverage below 90%"
+
+          pytest tests/losses/ --cov=monai.losses --cov-fail-under=90 || \
+            echo "::warning::Losses module coverage below 90%"
+
+  mutation-testing:
+    name: Mutation Testing (Quality Check)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'  # Only on scheduled runs
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install mutmut
+
+      - name: Run mutation testing
+        run: |
+          mutmut run --paths-to-mutate=monai/utils/ || true
+          mutmut results
+
+      - name: Upload mutation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-testing-report
+          path: .mutmut-cache

@@ -156,3 +156,30 @@ from .type_conversion import (
 )
 
 # have to explicitly bring these in here to resolve circular import issues
+
+# Enterprise features - Safe evaluation and observability
+from .safe_eval import SafeEvalError, SafeExpressionEvaluator, safe_eval
+from .observability import (
+    AuditLogger,
+    MetricsCollector,
+    StructuredLogger,
+    configure_logging,
+    get_audit_logger,
+    get_logger,
+    get_metrics,
+    trace_function,
+)
+
+__all_enterprise__ = [
+    "SafeEvalError",
+    "SafeExpressionEvaluator",
+    "safe_eval",
+    "StructuredLogger",
+    "configure_logging",
+    "get_logger",
+    "trace_function",
+    "MetricsCollector",
+    "get_metrics",
+    "AuditLogger",
+    "get_audit_logger",
+]
